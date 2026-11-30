@@ -390,17 +390,22 @@
   // ---------- 식사 기록 ----------
   let mealSlot = null, mealCat = 'recent', mealQ = '';
   const autoSlot = () => { const h = hourNow(); return h < 10.5 ? '아침' : h < 15 ? '점심' : h < 17.5 ? '간식' : h < 21 ? '저녁' : '간식'; };
-  function renderMeal() {
-    if (!mealSlot) mealSlot = autoSlot();
-    const d = dayOf(), t = dayTotals(d);
-    if (mealCat === 'recent' && !S.recent.length) mealCat = 'all';
+  function foodGridHtml() {
+    const key = mealQ.replace(/\s/g, '');
     const list = FOODS.filter((f) => {
-      if (mealQ) return f.n.replace(/\s/g, '').includes(mealQ.replace(/\s/g, ''));
+      if (key) return (f.n + (f.k || '')).replace(/\s/g, '').includes(key);
       if (mealCat === 'recent') return S.recent.includes(f.n);
       if (mealCat === 'all') return true;
       return f.c === mealCat;
     });
-    if (mealCat === 'recent' && !mealQ) list.sort((a, b) => S.recent.indexOf(a.n) - S.recent.indexOf(b.n));
+    if (mealCat === 'recent' && !key) list.sort((a, b) => S.recent.indexOf(a.n) - S.recent.indexOf(b.n));
+    return list.map((f) => `<button class="food" data-food="${esc(f.n)}"><i class="dot ${f.r}"></i>${esc(f.n)}</button>`).join('')
+      || '<p class="muted" style="grid-column:1/-1">찾는 음식이 없어요. 아래 "직접 입력"을 눌러 주세요.</p>';
+  }
+  function renderMeal() {
+    if (!mealSlot) mealSlot = autoSlot();
+    const d = dayOf(), t = dayTotals(d);
+    if (mealCat === 'recent' && !S.recent.length) mealCat = 'all';
     const cats = [...(S.recent.length ? [['recent', '⭐ 자주 먹는']] : []), ['all', '전체'], ...window.FOOD_CATS];
     $('#view').innerHTML = `
       <div class="stack">
@@ -408,7 +413,7 @@
           <div class="slots">${SLOTS.map((s) => `<button data-slot="${s}" class="${s === mealSlot ? 'on' : ''}">${s}</button>`).join('')}</div>
           <input type="text" id="q" placeholder="음식 이름 찾기 (예: 떡볶이)" value="${esc(mealQ)}">
           <div class="chips">${cats.map(([k, n]) => `<button class="chip ${k === mealCat && !mealQ ? 'on' : ''}" data-cat="${k}">${n}</button>`).join('')}</div>
-          <div class="foods">${list.map((f) => `<button class="food" data-food="${esc(f.n)}"><i class="dot ${f.r}"></i>${esc(f.n)}</button>`).join('') || '<p class="muted">찾는 음식이 없어요. 아래 "직접 입력"을 눌러 주세요.</p>'}</div>
+          <div class="foods" id="foodGrid">${foodGridHtml()}</div>
           <button class="btn ghost wide" id="custom">✏️ 목록에 없어요 · 직접 입력</button>
           <p class="muted small"><i class="dot g" style="display:inline-block"></i> 마음껏 &nbsp; <i class="dot y" style="display:inline-block"></i> 양 조절 &nbsp; <i class="dot r" style="display:inline-block"></i> 혈당·콜레스테롤 주의</p>
         </div>
@@ -425,8 +430,14 @@
     document.querySelectorAll('[data-slot]').forEach((b) => b.onclick = () => { mealSlot = b.dataset.slot; renderMeal(); });
     document.querySelectorAll('[data-cat]').forEach((b) => b.onclick = () => { mealCat = b.dataset.cat; mealQ = ''; renderMeal(); });
     const q = $('#q');
-    q.oninput = () => { mealQ = q.value; const pos = q.selectionStart; renderMeal(); const nq = $('#q'); nq.focus(); nq.setSelectionRange(pos, pos); };
-    document.querySelectorAll('[data-food]').forEach((b) => b.onclick = () => foodSheet(FOOD_BY[b.dataset.food]));
+    // 한글 조합이 끊기지 않게 입력칸은 그대로 두고 아래 목록만 바꾼다
+    q.oninput = () => {
+      mealQ = q.value.trim();
+      $('#foodGrid').innerHTML = foodGridHtml();
+      document.querySelectorAll('[data-cat]').forEach((b) => b.classList.toggle('on', !mealQ && b.dataset.cat === mealCat));
+    };
+    q.onkeydown = (e) => { if (e.key === 'Enter') q.blur(); };
+    $('#foodGrid').onclick = (e) => { const b = e.target.closest('[data-food]'); if (b) foodSheet(FOOD_BY[b.dataset.food]); };
     $('#custom').onclick = customSheet;
     document.querySelectorAll('[data-del]').forEach((b) => b.onclick = () => {
       d.meals = d.meals.filter((m) => m.id !== b.dataset.del); save(); renderMeal(); toast('지웠어요.');
