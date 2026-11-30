@@ -111,11 +111,13 @@
   function cycleInfo() {
     const c = S.cycle;
     if (!c.last) return null;
+    const since = diffDays(c.last, today()); // 기록한 시작일로부터 며칠 지났나
     let next = addDays(c.last, c.len);
-    while (diffDays(next, today()) > 6) next = addDays(next, c.len);
+    while (diffDays(next, today()) > 5) next = addDays(next, c.len);
     const to = diffDays(today(), next);
+    if (since >= 0 && since <= 5) return { kind: 'period', next, day: since + 1 };
     if (to >= 1 && to <= 7) return { kind: 'pms', to, next };
-    if (to <= 0 && to >= -5) return { kind: 'period', next };
+    if (to <= 0 && to >= -5) return { kind: 'period', next, day: 1 - to };
     return { kind: 'none', to, next };
   }
   function lastRecordBefore(k) {
@@ -248,7 +250,7 @@
     }
     const ci = cycleInfo();
     if (ci?.kind === 'pms') out.push(`<div class="banner info"><b>🌙 생리 예정 ${ci.to}일 전</b>과자·초콜릿이 당기는 주간이에요. 의지 탓이 아니에요. 오후 3시 간식을 미리 정해 두고, 이 주에는 몸무게가 0.5~1kg 늘어도 부기라서 괜찮아요.</div>`);
-    if (ci?.kind === 'period') out.push(`<div class="banner info"><b>🌙 생리 기간</b>몸이 붓고 피곤할 수 있어요. 운동은 가볍게 걷기만, 따뜻한 물을 자주 드세요.</div>`);
+    if (ci?.kind === 'period') out.push(`<div class="banner info"><b>🌙 생리 ${ci.day}일째</b>몸이 붓고 피곤할 수 있어요. 운동은 가볍게 걷기만, 따뜻한 물을 자주 드세요.</div>`);
     const y1 = peek(addDays(k, -1)), y2 = peek(addDays(k, -2));
     if (y1?.poop === false && (y2?.poop === false || dayOf().poop === false)) {
       out.push(`<div class="banner info"><b>🚽 이틀째 소식이 없어요</b><ul><li>지금 미지근한 물 한 컵</li><li>오늘은 키위 2개나 채소 두 접시</li><li>식후 15분 걷기</li></ul></div>`);
@@ -290,7 +292,7 @@
             <button class="linkbtn" id="wEdit">고치기</button></div>
             <p class="muted small" style="margin-top:4px">하루하루는 오르내려요. 일주일 평균을 보세요.</p>` : `
             <div class="wt-input"><input type="number" id="wIn" inputmode="decimal" step="0.1" placeholder="${prevW || P().startWeight}" value="${d.w || ''}"><span style="font-weight:700">kg</span><button class="btn" id="wSave">기록</button></div>
-            <p class="muted small" style="margin-top:6px">아침에 화장실 다녀온 뒤, 먹기 전에 재요.</p>`}
+            <p class="muted small" style="margin-top:6px">하루 한 번, <b>아침에 화장실 다녀온 뒤 먹기 전</b>에 재요. 저녁에 재면 먹은 것·물 때문에 0.5~1kg 더 나와서 비교가 헷갈려요. 아침을 놓쳤으면 저녁에 재도 괜찮아요.</p>`}
         </div>
 
         <div class="card">
@@ -308,7 +310,7 @@
         </div>
 
         <div class="card">
-          <div class="row between"><h3 style="margin:0">💧 물 ${d.water} / 8잔</h3><span class="muted small">한 잔 = 종이컵 1개(200ml)</span></div>
+          <div class="row between"><h3 style="margin:0">💧 물 ${d.water} / 8잔 ${d.water >= 8 ? '<span style="color:var(--g)">최고!</span>' : d.water >= 6 ? '<span style="color:var(--g)">기본 달성</span>' : ''}</h3><span class="muted small">한 잔 = 종이컵 1개(200ml)</span></div>
           <div class="row" style="gap:10px;margin-top:10px;align-items:flex-start">${cups(0, 3, '아침')}${cups(3, 3, '점심')}${cups(6, 2, '저녁')}</div>
         </div>
 
@@ -326,8 +328,13 @@
 
         <div class="card">
           <h3>🌙 생리</h3>
-          ${cyc ? `<p>${cyc.kind === 'period' ? '지금 생리 기간이에요.' : `다음 예정일 <b style="display:inline">${md(cyc.next)}</b> (${cyc.to}일 남음)`}</p>` : '<p class="muted small">시작일을 알려 주시면 생리 전 주간에 간식 주의 안내를 드려요.</p>'}
-          <button class="btn ghost wide" id="periodToday" style="margin-top:8px">${S.cycle.last === k ? '✔ 오늘 시작으로 기록됨' : '오늘 생리 시작했어요'}</button>
+          ${cyc ? `<p>${cyc.kind === 'period' ? `지금 생리 ${cyc.day}일째예요. 다음 예정일은 ${md(addDays(S.cycle.last, S.cycle.len))}쯤이에요.` : `다음 예정일 <b style="display:inline">${md(cyc.next)}</b> (${cyc.to}일 남음)`}</p>` : '<p class="muted small">시작일을 알려 주시면 생리 전 주간에 간식 주의 안내를 드려요.</p>'}
+          <p style="font-weight:600;font-size:.92rem;margin-top:10px">생리 시작한 날</p>
+          <div class="row" style="gap:8px;margin-top:4px;flex-wrap:nowrap">
+            <input type="date" id="periodDate" max="${k}" value="${S.cycle.last}" style="flex:1;min-width:0">
+            <button class="btn sm ghost" data-pd="-1">어제</button><button class="btn sm ghost" data-pd="0">오늘</button>
+          </div>
+          ${S.cycle.last ? `<p class="small muted" style="margin-top:6px">기록된 시작일: ${md(S.cycle.last)}</p>` : ''}
         </div>
 
         <div class="card">
@@ -355,7 +362,8 @@
     document.querySelectorAll('[data-cup]').forEach((b) => b.onclick = () => {
       const i = Number(b.dataset.cup);
       d.water = d.water > i ? i : i + 1; save(); renderToday();
-      if (d.water === 8) toast('물 8잔 달성! 💧');
+      if (d.water === 8) toast('물 8잔 달성! 최고예요 💧');
+      else if (d.water === 6) toast('6잔, 기본 달성! 2잔 더 마시면 변비에 더 좋아요.');
     });
     document.querySelectorAll('[data-ck]').forEach((b) => b.onclick = () => {
       const id = b.dataset.ck; d.checks[id] = !d.checks[id]; save(); renderToday();
@@ -369,7 +377,12 @@
       save(); renderToday();
     });
     document.querySelectorAll('[data-oc]').forEach((b) => b.onclick = () => { const i = b.dataset.oc; d.out.checks = d.out.checks || {}; d.out.checks[i] = !d.out.checks[i]; save(); renderToday(); });
-    $('#periodToday').onclick = () => { S.cycle.last = today(); save(); toast('기록했어요. 몸 따뜻하게 하세요.'); render(); };
+    const setPeriod = (v) => {
+      if (!v || v > today()) return toast('오늘이나 지난 날짜로 골라 주세요.');
+      S.cycle.last = v; save(); toast(`${md(v)} 생리 시작으로 기록했어요. 몸 따뜻하게 하세요.`); render();
+    };
+    $('#periodDate').onchange = (e) => setPeriod(e.target.value);
+    document.querySelectorAll('[data-pd]').forEach((b) => b.onclick = () => setPeriod(addDays(today(), Number(b.dataset.pd))));
     document.querySelectorAll('[data-poop]').forEach((b) => b.onclick = () => { d.poop = b.dataset.poop === '1'; save(); renderToday(); });
     const note = $('#note'); note.oninput = () => { d.note = note.value; clearTimeout(note.t); note.t = setTimeout(save, 400); };
   }
