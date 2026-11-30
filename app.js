@@ -688,18 +688,14 @@
 
         <div class="card stack" style="gap:10px">
           <h3 style="margin:0">🔔 매일 알림</h3>
-          <p class="small">시간을 고친 뒤 아래 버튼을 누르면 <b>갤럭시 캘린더</b>에 매일 반복 알림으로 등록돼요. 알림을 누르면 이 앱 주소가 보여요.</p>
-          ${S.notify.map((n, i) => `<div class="grid2" style="grid-template-columns:136px 1fr;align-items:center"><input type="time" data-nt="${i}" value="${n.time}"><span style="font-weight:600;font-size:.92rem">${esc(n.title)}</span></div>`).join('')}
-          <button class="btn accent wide" id="ics">📅 캘린더에 알림 등록하기</button>
-          <details class="small"><summary style="font-weight:700;cursor:pointer">등록하는 방법</summary>
-            <ol style="padding-left:20px;margin:6px 0 0">
-              <li>위 버튼을 누르면 <b>다이어트코치-알림.ics</b> 파일이 받아져요.</li>
-              <li>화면 위 알림창이나 <b>내 파일 → 다운로드</b>에서 그 파일을 눌러요.</li>
-              <li>"캘린더"로 열기 → <b>저장</b> 또는 <b>가져오기</b>를 눌러요.</li>
-              <li>캘린더 앱 설정에서 알림이 켜져 있는지 확인해요.</li>
-            </ol>
-            <p style="margin-top:6px">시간을 바꾸고 싶으면 캘린더에서 예전 일정을 지우고 다시 등록하세요.</p>
-          </details>
+          <p class="small">휴대폰 <b>시계 앱 → 알람</b>에 아래 시간을 한 번만 넣어 두면 매일 울려요. 따로 받을 파일은 없어요.</p>
+          <ol class="small" style="padding-left:20px;margin:0">
+            <li><b>시계</b> 앱을 열고 아래 <b>알람</b> 탭 → 오른쪽 위 <b>＋</b></li>
+            <li>시간을 맞추고 <b>일 월 화 수 목 금 토</b>를 모두 눌러 매일 반복</li>
+            <li><b>알람 이름</b>에 아래 이름을 적고 <b>저장</b></li>
+          </ol>
+          ${S.notify.map((n, i) => `<div class="grid2" style="grid-template-columns:150px 1fr;align-items:center"><input type="time" style="padding:10px 8px" data-nt="${i}" value="${n.time}"><span style="font-weight:600;font-size:.92rem">${esc(n.title)}</span></div>`).join('')}
+          <p class="muted small">시간을 바꾸면 여기 적어 두고, 시계 앱의 알람도 같이 바꿔 주세요. 알람이 울리면 이 앱을 열어 기록해요.</p>
         </div>
 
         <div class="card stack" style="gap:10px">
@@ -721,7 +717,6 @@
     $('#cyLen').onchange = (e) => { const v = Number(e.target.value); if (v >= 20 && v <= 45) { S.cycle.len = v; save(); renderSettings(); } else toast('주기는 20~45일 사이로 적어 주세요.'); };
     $('#cyToday').onclick = () => { S.cycle.last = today(); save(); toast('기록했어요. 몸 따뜻하게 하세요.'); renderSettings(); };
     document.querySelectorAll('[data-nt]').forEach((inp) => inp.onchange = () => { S.notify[Number(inp.dataset.nt)].time = inp.value; save(); });
-    $('#ics').onclick = () => { download('다이어트코치-알림.ics', icsFile(), 'text/calendar;charset=utf-8'); toast('파일을 받았어요. 눌러서 캘린더에 저장해 주세요.'); };
     const ins = $('#install'); if (ins) ins.onclick = async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; renderSettings(); };
     $('#bak').onclick = () => download(`다이어트코치-백업-${today()}.json`, JSON.stringify({ app: 'diet-coach', exportedAt: new Date().toISOString(), data: S }), 'application/json');
     $('#res').onclick = () => $('#resFile').click();
