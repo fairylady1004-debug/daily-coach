@@ -154,7 +154,55 @@
       '저녁': ['연어나 고등어 + 브로콜리 + 잡곡밥 3숟가락', '샤브샤브(고기·채소) — 칼국수 사리는 빼기', '계란찜 + 나물 + 두부조림, 밥은 3숟가락', '닭가슴살 + 양배추 + 버섯볶음', '수육 5점 + 쌈채소 + 김치, 밥 없이'],
     };
     const slotKey = next === '내일 아침' ? '아침' : next;
-    return { next, tips, menu: pick(MENU[slotKey]), remain, t };
+    const menu = slotKey === '저녁' ? pick(dinnerSets(dinnerBudget(d).ok)) : pick(MENU[slotKey]);
+    return { next, tips, menu, remain, t };
+  }
+
+  // ---------- 저녁 계산 ----------
+  // 오늘 목표에서 아침·점심·간식을 빼고, 저녁에 먹을 수 있는 양과 그 양에 맞는 메뉴를 보여 준다.
+  const DINNER_SETS = [
+    { max: 250, items: ['두부 반 모 부침 + 나물 + 김치 (약 220kcal)', '닭가슴살 1팩 + 샐러드(오리엔탈 1숟가락) (약 200kcal)', '계란찜 + 브로콜리 + 버섯볶음 (약 210kcal)'] },
+    { max: 400, items: ['생선구이 + 나물 2가지 + 잡곡밥 3숟가락 (약 380kcal)', '샤브샤브 고기·채소, 칼국수·죽은 빼기 (약 350kcal)', '수육 5점 + 쌈채소 + 김치, 밥 없이 (약 330kcal)'] },
+    { max: 9999, items: ['잡곡밥 반 공기 + 고등어구이 + 나물 + 된장국 (약 500kcal)', '제육볶음 반 인분 + 쌈채소 듬뿍 + 잡곡밥 1/3공기 (약 480kcal)', '닭가슴살 샐러드 + 고구마 반 개 + 삶은 달걀 1개 (약 430kcal)'] },
+  ];
+  function dinnerBudget(d) {
+    const target = P().kcal;
+    const before = (d.meals || []).filter((m) => m.slot !== '저녁').reduce((a, m) => a + m.k, 0);
+    const room = target - before;
+    // 저녁은 아무리 남아도 550kcal까지만 권하고, 넘쳤어도 채소·단백질 150kcal는 먹게 한다
+    const ok = Math.max(150, Math.min(550, room));
+    return { target, before, room, ok };
+  }
+  function dinnerSets(ok) { return (DINNER_SETS.find((x) => ok <= x.max) || DINNER_SETS[2]).items; }
+  function dinnerCard(d) {
+    const t = dayTotals(d);
+    const ate = (sl) => (d.meals || []).filter((m) => m.slot === sl).reduce((a, m) => a + m.k, 0);
+    const b = dinnerBudget(d);
+    const line = (n, k) => `<div class="row between"><span>${n}</span><b class="num">${k ? `− ${k}kcal` : '—'}</b></div>`;
+    if (t.slots.has('저녁')) {
+      const left = b.target - t.kcal;
+      return `<div class="card next stack" style="gap:6px">
+        <h3 style="margin:0">🧮 오늘 남은 칼로리</h3>
+        <div class="row between"><span>목표 ${b.target} − 먹은 ${t.kcal}</span><b class="num" style="font-size:1.5rem;color:${left >= 0 ? 'var(--g)' : 'var(--r)'}">${left >= 0 ? `${left}kcal 남음` : `${-left}kcal 넘음`}</b></div>
+        <p class="small">${left >= 0 ? '저녁까지 잘 마쳤어요! 이제 주방은 문 닫고, 배고프면 물이나 보리차를 마셔요.' : '괜찮아요. 저녁 먹고 15분 걷고, 내일 아침부터 다시 시작해요.'}</p>
+      </div>`;
+    }
+    const msg = b.room <= 150
+      ? `오늘 목표를 거의 다 채웠어요. 그래도 굶지 말고 <b>채소 + 두부·달걀로 150kcal 정도</b>만 가볍게 드세요.`
+      : b.room > 550
+        ? `여유가 있지만 저녁은 <b>${b.ok}kcal까지만</b> 드세요. 저녁을 가볍게 먹어야 다음 날 아침 몸무게가 잘 내려가요.`
+        : `저녁은 <b>${b.ok}kcal 안에서</b> 드시면 오늘 목표를 지켜요.`;
+    return `<div class="card next stack" style="gap:8px">
+      <h3 style="margin:0">🧮 저녁은 얼마나 먹을까?</h3>
+      <div class="stack small" style="gap:2px">
+        <div class="row between"><span>오늘 목표</span><b class="num">${b.target}kcal</b></div>
+        ${line('아침', ate('아침'))}${line('점심', ate('점심'))}${ate('간식') ? line('간식', ate('간식')) : ''}
+      </div>
+      <div class="row between" style="border-top:1px solid var(--line);padding-top:8px"><b>오늘 남은 칼로리</b><b class="num" style="font-size:1.15rem">${b.room}kcal</b></div>
+      <div class="row between"><b>저녁에 먹을 수 있는 양</b><b class="num" style="font-size:1.6rem;color:var(--r)">${b.ok}kcal</b></div>
+      <p class="small">${msg}</p>
+      <div><b class="small">이 양에 맞는 저녁</b><ul class="small" style="margin:4px 0 0;padding-left:20px">${dinnerSets(b.ok).map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>
+    </div>`;
   }
 
   // ---------- 화면 공통 ----------
@@ -303,6 +351,7 @@
           <p class="small muted" style="margin-top:6px">${t.kcal ? `기록한 끼니: ${[...t.slots].join(', ')}` : '아직 기록이 없어요. 먹기 전에 기록하면 덜 먹게 돼요.'}</p>
         </div>
 
+        ${t.slots.has('아침') || t.slots.has('점심') ? dinnerCard(d) : ''}
         <div class="card next">
           <h3>🧭 ${esc(nm.next)}은 이렇게</h3>
           <p><b>추천:</b> ${esc(nm.menu)}</p>
@@ -422,10 +471,11 @@
           ${SLOTS.map((s) => {
             const ms = d.meals.filter((m) => m.slot === s);
             if (!ms.length) return '';
-            return `<div class="slot-h"><span>${s}</span><span class="num">${ms.reduce((a, m) => a + m.k, 0)}kcal</span></div>` + ms.map((m) => `
+            return `<div class="slot-h"><span>${s}</span><span class="num slot-k">${ms.reduce((a, m) => a + m.k, 0)}kcal</span></div>` + ms.map((m) => `
               <div class="entry"><i class="dot ${m.r}"></i><div><div class="n">${esc(m.f)}</div><div class="q">${m.custom ? esc(m.u) : qtyLabel(m.u, m.q)}</div></div><span class="k num">${m.k}kcal</span><button class="x" data-del="${m.id}" aria-label="${esc(m.f)} 지우기">×</button></div>`).join('');
           }).join('') || '<p class="muted" style="margin-top:6px">아직 기록이 없어요.</p>'}
         </div>
+        ${d.meals.length ? dinnerCard(d) : ''}
       </div>`;
     document.querySelectorAll('[data-slot]').forEach((b) => b.onclick = () => { mealSlot = b.dataset.slot; renderMeal(); });
     document.querySelectorAll('[data-cat]').forEach((b) => b.onclick = () => { mealCat = b.dataset.cat; mealQ = ''; renderMeal(); });

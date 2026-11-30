@@ -112,7 +112,8 @@ label.f{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:.92
 .entry .q{font-size:.88rem;color:var(--muted)}
 .entry .k{font-weight:700;white-space:nowrap}
 .x{border:0;background:transparent;color:var(--muted);font-size:1.3rem;width:36px;height:36px;border-radius:8px}
-.slot-h{display:flex;justify-content:space-between;font-weight:700;margin:10px 0 2px;color:var(--muted);font-size:.9rem}
+.slot-h{display:flex;justify-content:space-between;align-items:baseline;font-weight:700;margin:14px 0 2px;color:var(--ink);font-size:1.05rem}
+.slot-h .slot-k{color:var(--r);font-size:1.3rem;font-weight:700}
 
 /* 아래에서 올라오는 창 */
 .sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:40}
