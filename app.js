@@ -217,6 +217,7 @@
     const pill = $('#phasePill'); pill.hidden = false; pill.textContent = ph.name; pill.classList.toggle('warn', ph.warn);
   }
   function go(v) {
+    if (v === 'meal' && VIEW !== 'meal') mealDay = null;
     VIEW = v;
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
     render();
@@ -437,7 +438,7 @@
   }
 
   // ---------- 식사 기록 ----------
-  let mealSlot = null, mealCat = 'recent', mealQ = '';
+  let mealSlot = null, mealCat = 'recent', mealQ = '', mealDay = null;
   const autoSlot = () => { const h = hourNow(); return h < 10.5 ? '아침' : h < 15 ? '점심' : h < 17.5 ? '간식' : h < 21 ? '저녁' : '간식'; };
   function foodGridHtml() {
     const key = mealQ.replace(/\s/g, '');
@@ -451,14 +452,45 @@
     return list.map((f) => `<button class="food" data-food="${esc(f.n)}"><i class="dot ${f.r}"></i>${esc(f.n)}</button>`).join('')
       || '<p class="muted" style="grid-column:1/-1">찾는 음식이 없어요. 아래 "직접 입력"을 눌러 주세요.</p>';
   }
+  function pastSummary(d) {
+    const t = dayTotals(d), target = P().kcal, left = target - t.kcal;
+    const ck = d.checks || {};
+    const walk = [ck.walkL && '점심 후', ck.walkD && '저녁 후'].filter(Boolean).join('·');
+    const row = (n, v) => `<div class="row between" style="padding-block:4px;border-top:1px solid var(--line)"><span class="muted">${n}</span><b>${v}</b></div>`;
+    return `<div class="card">
+      <h3>📋 그날 한눈에</h3>
+      <div class="row between" style="margin-bottom:6px"><span>먹은 칼로리</span><b class="num" style="font-size:1.3rem;color:${t.kcal && left < 0 ? 'var(--r)' : 'var(--g)'}">${t.kcal} / ${target}kcal</b></div>
+      ${row('몸무게', d.w ? `${d.w}kg` : '기록 없음')}
+      ${row('물', `${d.water || 0}잔${(d.water || 0) >= 8 ? ' 최고!' : (d.water || 0) >= 6 ? ' 기본 달성' : ''}`)}
+      ${row('걷기', walk ? `${walk} ✔` : '안 함')}
+      ${row('근력 운동 · 명상', `${ck.home ? '운동 ✔' : '운동 ✘'} · ${ck.med ? '명상 ✔' : '명상 ✘'}`)}
+      ${row('화장실', d.poop === true ? '시원하게 ✔' : d.poop === false ? '못 감' : '기록 없음')}
+      ${d.note ? `<p class="small" style="margin-top:6px">📝 ${esc(d.note)}</p>` : ''}
+    </div>`;
+  }
   function renderMeal() {
     if (!mealSlot) mealSlot = autoSlot();
-    const d = dayOf(), t = dayTotals(d);
+    const k0 = today();
+    if (!mealDay || mealDay > k0) mealDay = k0;
+    const isToday = mealDay === k0;
+    const d = peek(mealDay) || { w: null, meals: [], water: 0, checks: {}, poop: null, note: '' };
+    const t = dayTotals(d);
+    const ago = -diffDays(k0, mealDay);
+    const dayName = isToday ? '오늘' : ago === 1 ? '어제' : ago === 2 ? '그저께' : `${ago}일 전`;
     if (mealCat === 'recent' && !S.recent.length) mealCat = 'all';
     const cats = [...(S.recent.length ? [['recent', '⭐ 자주 먹는']] : []), ['all', '전체'], ...window.FOOD_CATS];
     $('#view').innerHTML = `
       <div class="stack">
-        <div class="card stack" style="gap:10px">
+        <div class="card datebar">
+          <button class="dnav" id="dPrev" aria-label="하루 전">◀</button>
+          <label class="dmid"><b>${dayName}</b><span class="num">${md(mealDay)} (${wd(mealDay)}) ▾</span>
+            <input type="date" id="dPick" max="${k0}" value="${mealDay}" aria-label="날짜 고르기"></label>
+          <button class="dnav" id="dNext" aria-label="하루 뒤" ${isToday ? 'disabled' : ''}>▶</button>
+        </div>
+        ${isToday ? '' : `<div class="banner info"><b>${md(mealDay)} 기록을 보고 있어요</b>깜빡한 음식은 여기서 추가하면 ${md(mealDay)}에 들어가요. <button class="linkbtn" id="dToday">오늘로 돌아가기 →</button></div>`}
+        ${isToday ? '' : pastSummary(d)}
+        <div class="card stack" style="gap:10px;order:${isToday ? 0 : 2}">
+          ${isToday ? '' : `<h3 style="margin:0">➕ ${md(mealDay)}에 깜빡한 음식 추가</h3>`}
           <div class="slots">${SLOTS.map((s) => `<button data-slot="${s}" class="${s === mealSlot ? 'on' : ''}">${s}</button>`).join('')}</div>
           <input type="text" id="q" placeholder="음식 이름 찾기 (예: 떡볶이)" value="${esc(mealQ)}">
           <div class="chips">${cats.map(([k, n]) => `<button class="chip ${k === mealCat && !mealQ ? 'on' : ''}" data-cat="${k}">${n}</button>`).join('')}</div>
@@ -466,8 +498,8 @@
           <button class="btn ghost wide" id="custom">✏️ 목록에 없어요 · 직접 입력</button>
           <p class="muted small"><i class="dot g" style="display:inline-block"></i> 마음껏 &nbsp; <i class="dot y" style="display:inline-block"></i> 양 조절 &nbsp; <i class="dot r" style="display:inline-block"></i> 혈당·콜레스테롤 주의</p>
         </div>
-        <div class="card">
-          <div class="row between"><h3 style="margin:0">오늘 기록</h3><b class="num">${t.kcal} / ${P().kcal}kcal</b></div>
+        <div class="card" style="order:${isToday ? 0 : 1}">
+          <div class="row between"><h3 style="margin:0">${dayName} 기록</h3><b class="num">${t.kcal} / ${P().kcal}kcal</b></div>
           ${SLOTS.map((s) => {
             const ms = d.meals.filter((m) => m.slot === s);
             if (!ms.length) return '';
@@ -475,8 +507,13 @@
               <div class="entry"><i class="dot ${m.r}"></i><div><div class="n">${esc(m.f)}</div><div class="q">${m.custom ? esc(m.u) : qtyLabel(m.u, m.q)}</div></div><span class="k num">${m.k}kcal</span><button class="x" data-del="${m.id}" aria-label="${esc(m.f)} 지우기">×</button></div>`).join('');
           }).join('') || '<p class="muted" style="margin-top:6px">아직 기록이 없어요.</p>'}
         </div>
-        ${d.meals.length ? dinnerCard(d) : ''}
+        ${isToday && d.meals.length ? dinnerCard(d) : ''}
       </div>`;
+    const moveDay = (k) => { mealDay = k > k0 ? k0 : k; renderMeal(); window.scrollTo(0, 0); };
+    $('#dPrev').onclick = () => moveDay(addDays(mealDay, -1));
+    $('#dNext').onclick = () => moveDay(addDays(mealDay, 1));
+    $('#dPick').onchange = (e) => { if (e.target.value) moveDay(e.target.value); };
+    const dt = $('#dToday'); if (dt) dt.onclick = () => moveDay(k0);
     document.querySelectorAll('[data-slot]').forEach((b) => b.onclick = () => { mealSlot = b.dataset.slot; renderMeal(); });
     document.querySelectorAll('[data-cat]').forEach((b) => b.onclick = () => { mealCat = b.dataset.cat; mealQ = ''; renderMeal(); });
     const q = $('#q');
@@ -555,12 +592,14 @@
     draw();
   }
   function addEntry(e) {
-    const d = dayOf();
+    const isToday = !mealDay || mealDay === today();
+    const d = dayOf(isToday ? today() : mealDay);
     d.meals.push({ id: Math.random().toString(36).slice(2, 9), slot: mealSlot, ...e });
     if (!e.custom) { S.recent = [e.f, ...S.recent.filter((x) => x !== e.f)].slice(0, 12); }
     save(); closeSheet();
     const t = dayTotals(d);
-    toast(e.r === 'r' ? `기록했어요 · 먹고 나서 15분 걷기! (오늘 ${t.kcal}kcal)` : `기록했어요 · 오늘 ${t.kcal}kcal`);
+    if (!isToday) toast(`${md(mealDay)}에 기록했어요 · 그날 ${t.kcal}kcal`);
+    else toast(e.r === 'r' ? `기록했어요 · 먹고 나서 15분 걷기! (오늘 ${t.kcal}kcal)` : `기록했어요 · 오늘 ${t.kcal}kcal`);
     renderMeal();
   }
 
