@@ -57,6 +57,38 @@
   try { navigator.storage?.persist?.(); } catch {}
   const dayOf = (k = today()) => { S.days[k] = S.days[k] || { w: null, meals: [], water: 0, checks: {}, poop: null, note: '' }; return S.days[k]; };
   const peek = (k) => S.days[k] || null;
+  // 대변 기록: good 시원하게 / little 조금만 / rabbit 토끼똥 / none 못 감 (예전 true·false도 읽음)
+  const POOP = { good: '💩 시원하게', little: '🤏 조금만', rabbit: '🐰 토끼똥', none: '✋ 못 갔어요' };
+  const pz = (d) => { const v = d?.poop; return v === true ? 'good' : v === false ? 'none' : v || null; };
+  const poopBad = (v) => v === 'little' || v === 'rabbit' || v === 'none';
+  // 오늘(기록 없으면 어제)부터 거꾸로 세어 변비 같은 날이 며칠 이어졌는지
+  function poopStreak(k = today()) {
+    let n = 0, i = pz(peek(k)) ? 0 : 1;
+    for (; i < 30; i++) { const v = pz(peek(addDays(k, -i))); if (poopBad(v)) n++; else break; }
+    return n;
+  }
+  function poopCoach(k = today()) {
+    const v = pz(peek(k)), n = poopStreak(k);
+    let bad7 = 0; for (let i = 0; i < 7; i++) if (poopBad(pz(peek(addDays(k, -i))))) bad7++;
+    if (!v && !n) return null;
+    if (v === 'good') return { tone: 'good', title: '👍 장이 잘 움직이고 있어요', items: ['지금처럼 물 6~8잔, 채소 매 끼니, 식후 걷기를 이어가요.'] };
+    const items = [];
+    let title;
+    if (v === 'little' && n <= 1) {
+      title = '🤏 조금만 나온 날';
+      items.push('다이어트로 먹는 양이 줄면 변 양도 줄어요. 매일 조금씩 나오면 괜찮아요.', '오늘은 물 8잔, 채소·나물 두 접시를 채워요.');
+    } else if (v === 'rabbit' && n <= 1) {
+      title = '🐰 토끼똥(딱딱하고 동글동글)이 나온 날';
+      items.push('장에 오래 머물러 물기를 빼앗긴 변이에요. 물이 가장 먼저예요. 오늘은 평소보다 2잔 더.', '키위 2개나 푸룬 3~5알, 샐러드에 올리브유 1작은술을 곁들여요.');
+    } else {
+      title = n >= 2 ? `🚽 변비 ${n}일째예요` : '✋ 오늘은 아직이에요';
+      items.push('아침에 일어나자마자 미지근한 물 2컵', '키위 2개, 채소·잡곡을 매 끼니', '식후 걷기 20분 (장이 같이 움직여요)', '아침 먹고 같은 시간에 5분 화장실에 앉기. 발밑에 낮은 받침대를 놓으면 훨씬 쉬워요.');
+    }
+    if (n >= 3) items.push('배꼽 둘레를 시계 방향으로 5분 문질러요(누워서 무릎 세우고).', '푸룬 5알이나 푸룬주스 한 컵, 차전자피(실리엄)는 물을 충분히 같이 마셔야 해요.');
+    if (n >= 5 || bad7 >= 5) items.push('5일 넘게 이어지면 약국에서 상담해요(변비약은 약사와 상의해서 짧게만).');
+    if (n >= 7) items.push('일주일 넘게 이어지거나 배가 많이 아프거나 피가 보이면 꼭 병원(내과)에 가요.');
+    return { tone: n >= 3 ? 'warn' : 'info', title, items };
+  }
   const hasRecord = (d) => d && (d.w || d.meals.length || d.water || Object.values(d.checks).some(Boolean) || d.poop !== null);
 
   function toast(msg) {
@@ -322,10 +354,8 @@
     const ci = cycleInfo();
     if (ci?.kind === 'pms') out.push(`<div class="banner info"><b>🌙 생리 예정 ${ci.to}일 전</b>과자·초콜릿이 당기는 주간이에요. 의지 탓이 아니에요. 오후 3시 간식을 미리 정해 두고, 이 주에는 몸무게가 0.5~1kg 늘어도 부기라서 괜찮아요.</div>`);
     if (ci?.kind === 'period') out.push(`<div class="banner info"><b>🌙 생리 ${ci.day}일째</b>몸이 붓고 피곤할 수 있어요. 운동은 가볍게 걷기만, 따뜻한 물을 자주 드세요.</div>`);
-    const y1 = peek(addDays(k, -1)), y2 = peek(addDays(k, -2));
-    if (y1?.poop === false && (y2?.poop === false || dayOf().poop === false)) {
-      out.push(`<div class="banner info"><b>🚽 이틀째 소식이 없어요</b><ul><li>지금 미지근한 물 한 컵</li><li>오늘은 키위 2개나 채소 두 접시</li><li>식후 15분 걷기</li></ul></div>`);
-    }
+    const ps = poopStreak(k);
+    if (ps >= 3) out.push(`<div class="banner warn"><b>🚽 변비 ${ps}일째예요</b>아래 화장실 칸의 코치 안내를 오늘 하나씩 해 봐요.</div>`);
     if (maintaining()) {
       const final = P().goals[P().goals.length - 1].w, a = avgWeight(k);
       if (a && a > final + 1) out.push(`<div class="banner warn"><b>🔔 유지 경보</b>일주일 평균이 ${r1(a)}kg으로 목표(${final}kg)보다 1kg 넘게 늘었어요. 이번 주는 다시 "감량 모드"로 기록을 꼼꼼히 해요.</div>`);
@@ -411,8 +441,9 @@
         </div>
 
         <div class="card">
-          <h3>🚽 오늘 화장실(대변) 다녀왔나요?</h3>
-          <div class="yn"><button data-poop="1" class="${d.poop === true ? 'on' : ''}">네, 시원하게</button><button data-poop="0" class="${d.poop === false ? 'on' : ''}">아직이요</button></div>
+          <h3>🚽 오늘 화장실(대변)은 어땠나요?</h3>
+          <div class="yn poop4">${Object.entries(POOP).map(([key, label]) => `<button data-poop="${key}" class="${pz(d) === key ? 'on' : ''}">${label}</button>`).join('')}</div>
+          ${(() => { const pc = poopCoach(k); return pc ? `<div class="banner ${pc.tone}" style="margin-top:10px"><b>${pc.title}</b><ul>${pc.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''; })()}
         </div>
 
         <div class="card">
@@ -456,7 +487,7 @@
     };
     $('#periodDate').onchange = (e) => setPeriod(e.target.value);
     document.querySelectorAll('[data-pd]').forEach((b) => b.onclick = () => setPeriod(addDays(today(), Number(b.dataset.pd))));
-    document.querySelectorAll('[data-poop]').forEach((b) => b.onclick = () => { d.poop = b.dataset.poop === '1'; save(); renderToday(); });
+    document.querySelectorAll('[data-poop]').forEach((b) => b.onclick = () => { d.poop = pz(d) === b.dataset.poop ? null : b.dataset.poop; save(); renderToday(); });
     const note = $('#note'); note.oninput = () => { d.note = note.value; clearTimeout(note.t); note.t = setTimeout(save, 400); };
   }
 
@@ -505,7 +536,11 @@
     if (ck.med) good.push('아침 명상으로 하루를 시작했어요.');
     if (d.w) good.push('몸무게를 기록했어요. 꾸준히 재는 게 감량의 시작이에요.');
     else more.push('몸무게 기록이 없어요. 아침 화장실 다녀와서 한 번만 재요.');
-    if (d.poop === false) warn.push('화장실을 못 갔어요. 물을 더 마시고 채소·키위를 챙겨요.');
+    const pv = pz(d);
+    if (pv === 'good') good.push('화장실도 시원하게 다녀왔어요.');
+    else if (pv === 'none') warn.push('화장실을 못 갔어요. 물을 더 마시고 채소·키위를 챙겨요.');
+    else if (pv === 'rabbit') warn.push('토끼똥이 나왔어요. 물이 부족하다는 신호예요. 다음 날은 물 2잔 더.');
+    else if (pv === 'little') more.push('변이 조금만 나왔어요. 채소·잡곡과 물을 조금 더 챙겨요.');
     const ci = cycleInfo();
     if (ci?.kind === 'pms' && t.sugar) warn.push('생리 전 주간이라 단 게 당겨요. 의지 탓이 아니에요. 간식을 미리 정해 두세요.');
     if (!good.length) good.push('그래도 기록을 남긴 것 자체가 잘한 일이에요.');
@@ -536,7 +571,7 @@
       ${row('물', `${d.water || 0}잔${(d.water || 0) >= 8 ? ' 최고!' : (d.water || 0) >= 6 ? ' 기본 달성' : ''}`)}
       ${row('걷기', walk ? `${walk} ✔` : '안 함')}
       ${row('근력 운동 · 명상', `${ck.home ? '운동 ✔' : '운동 ✘'} · ${ck.med ? '명상 ✔' : '명상 ✘'}`)}
-      ${row('화장실', d.poop === true ? '시원하게 ✔' : d.poop === false ? '못 감' : '기록 없음')}
+      ${row('화장실', pz(d) ? POOP[pz(d)] : '기록 없음')}
       ${d.note ? `<p class="small" style="margin-top:6px">📝 ${esc(d.note)}</p>` : ''}
     </div>`;
   }

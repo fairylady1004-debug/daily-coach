@@ -173,3 +173,6 @@ table.wk th{color:var(--muted);font-weight:600;border-top:0}
 .mind{background:var(--g-soft);border-color:var(--g)}
 .mind b{color:var(--g)}
 .mind p{font-weight:700;color:var(--ink);margin-top:2px}
+
+.yn.poop4{display:grid;grid-template-columns:1fr 1fr}
+.yn.poop4 button{flex:none}
