@@ -77,6 +77,26 @@
     for (let i = 0; i < n; i++) { const d = peek(addDays(endK, -i)); if (d?.w) ws.push(d.w); }
     return ws.length ? ws.reduce((a, b) => a + b, 0) / ws.length : null;
   }
+  // 7일 평균이 그 전 7일보다 0.2kg 넘게 안 줄었으면 정체로 본다 (각각 3번 이상 잰 경우만)
+  function weightStall(endK = today()) {
+    const ws = (from) => { const a = []; for (let i = 0; i < 7; i++) { const d = peek(addDays(from, -i)); if (d?.w) a.push(d.w); } return a; };
+    const now = ws(endK), prev = ws(addDays(endK, -7));
+    if (now.length < 3 || prev.length < 3) return null;
+    const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+    const diff = avg(now) - avg(prev);
+    return diff > -0.2 ? r1(diff) : null;
+  }
+  // 뼈 때리는 한마디: 정체 → 칼로리 초과 → 단것·빨간 음식 → 탄수화물 순으로 하나만
+  function boneLine(d, endK = today()) {
+    const t = dayTotals(d), target = P().kcal, B = COACH.bones;
+    if (!B) return null;
+    if (weightStall(endK) !== null) return { why: '일주일 평균 몸무게가 줄지 않았어요', text: pick(B.stall, 1) };
+    if (t.kcal > target + 100) return { why: `목표보다 ${t.kcal - target}kcal 더 먹었어요`, text: pick(B.over, 2) };
+    if (t.r >= 2 || t.sugar >= 2) return { why: '빨간 음식·단 음식이 많았어요', text: pick(B.sweet, 3) };
+    if (t.carbK >= 400) return { why: '밥·면·떡이 많았어요', text: pick(B.carb, 4) };
+    return null;
+  }
+  const boneHtml = (b) => b ? `<div class="bone"><b>🔥 뼈 때리는 한마디</b><p class="bone-t">${esc(b.text)}</p><p class="small muted">${esc(b.why)}</p></div>` : '';
   function activeGoal() {
     const lw = latestWeight().w;
     const goals = P().goals;
@@ -124,7 +144,7 @@
     for (let i = 1; i <= 60; i++) { const kk = addDays(k, -i); if (kk < P().start) return null; if (hasRecord(peek(kk))) return kk; }
     return null;
   }
-  const pick = (arr, salt = 0) => arr[(diffDays('2026-01-01', today()) + salt) % arr.length];
+  const pick = (arr, salt = 0) => (arr && arr.length ? arr[(diffDays('2026-01-01', today()) + salt) % arr.length] : '');
 
   // ---------- 다음 끼니 코치 ----------
   function nextMeal() {
@@ -138,7 +158,7 @@
       if (next === os.replace(' 배달', '')) tips.push(`${next}은 ${os.includes('배달') ? '배달' : '외식'}이에요. 아래 "외식 체크"를 먼저 보고 주문하세요.`);
     }
     if (h >= 21) tips.push('주방은 이제 문 닫아요. 양치를 하면 야식 생각이 줄어들어요.');
-    if (t.kcal > target) tips.push(`오늘 목표(${target}kcal)를 넘었어요. 괜찮아요! 지금은 물 한 컵 마시고, 내일 아침부터 다시 시작해요.`);
+    if (t.kcal > target) tips.push(`🔥 ${pick(COACH.bones?.over, 2)} 오늘 목표(${target}kcal)를 넘었어요. 지금은 물 한 컵 마시고, 내일 아침부터 다시 시작해요.`);
     else if (t.kcal && remain < 350 && next !== '내일 아침') tips.push(`남은 양이 약 ${remain}kcal예요. ${next}은 가볍게: 샐러드 + 두부·달걀·닭가슴살.`);
     if (t.carbK >= 400) tips.push(`밥·면·떡 같은 탄수화물이 많았어요(약 ${t.carbK}kcal). ${next}은 밥 3숟가락 이하로 줄이고 단백질 + 채소 위주로.`);
     if (t.kcal && !t.prot && h >= 12) tips.push(`아직 단백질이 없어요. ${next}에는 손바닥 크기의 고기·생선·두부·달걀을 꼭 넣어요.`);
@@ -291,6 +311,8 @@
     const out = [];
     const k = today(), n = dayNo();
     const last = lastRecordBefore(k);
+    const st = weightStall(k);
+    if (st !== null) out.push(`<div class="banner warn"><b>🔥 뼈 때리는 한마디</b><span style="font-weight:700">${esc(pick(COACH.bones?.stall, 1))}</span><br><span class="small">일주일 평균 몸무게가 지난주보다 ${st > 0 ? `${st}kg 늘었어요` : '거의 그대로예요'}. 이번 주는 저녁 밥을 3숟가락으로 줄이고, 식후 걷기를 매일 해요.</span></div>`);
     if (n > 2 && last && diffDays(last, k) >= 3 && !hasRecord(peek(k))) {
       out.push(`<div class="banner warn"><b>다시 오셨네요! 그게 제일 중요해요 👏</b>${diffDays(last, k) - 1}일 동안 기록이 없었어요. 지난 건 잊고, 오늘은 <b style="display:inline">몸무게 + 한 끼만</b> 기록해도 성공이에요.</div>`);
     }
@@ -333,6 +355,7 @@
     $('#view').innerHTML = `
       <div class="stack">
         ${banners()}
+        ${COACH.mindset ? `<div class="card mind"><b>🌱 오늘의 마음 한 줄</b><p>${esc(pick(COACH.mindset))}</p></div>` : ''}
         <div class="card">
           <h3>⚖️ 오늘 몸무게</h3>
           ${d.w && !renderToday.editW ? `
@@ -452,6 +475,55 @@
     return list.map((f) => `<button class="food" data-food="${esc(f.n)}"><i class="dot ${f.r}"></i>${esc(f.n)}</button>`).join('')
       || '<p class="muted" style="grid-column:1/-1">찾는 음식이 없어요. 아래 "직접 입력"을 눌러 주세요.</p>';
   }
+  // 지난 날 코치 한마디: 잘한 것 / 더 노력할 것 / 주의할 것
+  function dayReview(d) {
+    const t = dayTotals(d), target = P().kcal, ck = d.checks || {}, water = d.water || 0;
+    const good = [], more = [], warn = [];
+    const has = (sl) => t.slots.has(sl);
+    if (!t.kcal) more.push('식사 기록이 없어요. 바쁜 날도 한 줄만 적어 두면 코치가 도와줄 수 있어요.');
+    else if (t.kcal <= target && t.kcal >= target * 0.7) good.push(`칼로리 ${t.kcal}kcal로 목표(${target}) 안에서 잘 먹었어요.`);
+    else if (t.kcal < target * 0.7) warn.push(`${t.kcal}kcal로 너무 적게 먹었어요(빠진 기록이 있으면 아래에서 추가해 주세요). 굶으면 다음 날 폭식이 와요.`);
+    else if (t.kcal <= target + 200) more.push(`목표보다 ${t.kcal - target}kcal 조금 넘었어요. 간식 하나만 줄이면 딱 맞아요.`);
+    else warn.push(`목표보다 ${t.kcal - target}kcal 많이 먹었어요. 다음 날은 저녁 밥을 3숟가락으로 줄여요.`);
+    if (t.kcal && t.veg >= 2) good.push('채소를 여러 번 챙겨 먹었어요. 혈당이 덜 올라요.');
+    else if (t.kcal) more.push('채소가 부족했어요. 끼니마다 채소·나물을 먼저 한 접시 먹어요.');
+    if (t.kcal && t.prot >= 2) good.push('단백질(고기·생선·달걀·두부)을 잘 챙겼어요.');
+    else if (t.kcal) more.push('단백질이 적었어요. 점심·저녁에 손바닥 크기 단백질을 넣어요.');
+    if (t.kcal && !t.r) good.push('빨간 음식 없이 하루를 보냈어요. 최고예요!');
+    if (t.r >= 2) warn.push(`빨간 음식이 ${t.r}개였어요. 하루 1개까지로 줄여요.`);
+    if (t.carbK >= 400) warn.push(`밥·면·떡 같은 탄수화물이 약 ${t.carbK}kcal로 많았어요(혈당 주의).`);
+    if (t.sugar >= 2) warn.push('단 음식이 여러 번 있었어요. 단 게 당기면 견과류나 다크초콜릿 2칸으로 바꿔요.');
+    if (t.fat >= 2) warn.push('기름진 음식이 많았어요(LDL 콜레스테롤 주의). 굽거나 찐 요리로 바꿔요.');
+    if (t.kcal && !has('아침') && !has('점심')) more.push('아침·점심 기록이 없어요. 낮에 잘 먹어야 저녁 과식이 줄어요.');
+    if (has('간식') && t.kcal > target) more.push('간식이 목표를 넘기게 했어요. 간식은 오후 3시에 한 번만 정해 두고 먹어요.');
+    if (water >= 8) good.push(`물 ${water}잔, 최고예요!`);
+    else if (water >= 6) good.push(`물 ${water}잔으로 기본을 채웠어요.`);
+    else more.push(`물이 ${water}잔이었어요. 6잔은 채워요(변비에도 좋아요).`);
+    if (ck.walkL || ck.walkD) good.push(`식후 걷기를 했어요(${[ck.walkL && '점심', ck.walkD && '저녁'].filter(Boolean).join('·')}). 혈당 관리에 가장 좋은 습관이에요.`);
+    else more.push('식후 걷기를 못 했어요. 밥 먹고 15분만 걸어도 혈당이 덜 올라요.');
+    if (ck.home) good.push('무릎 편한 근력 운동까지 했어요.');
+    if (ck.med) good.push('아침 명상으로 하루를 시작했어요.');
+    if (d.w) good.push('몸무게를 기록했어요. 꾸준히 재는 게 감량의 시작이에요.');
+    else more.push('몸무게 기록이 없어요. 아침 화장실 다녀와서 한 번만 재요.');
+    if (d.poop === false) warn.push('화장실을 못 갔어요. 물을 더 마시고 채소·키위를 챙겨요.');
+    const ci = cycleInfo();
+    if (ci?.kind === 'pms' && t.sugar) warn.push('생리 전 주간이라 단 게 당겨요. 의지 탓이 아니에요. 간식을 미리 정해 두세요.');
+    if (!good.length) good.push('그래도 기록을 남긴 것 자체가 잘한 일이에요.');
+    if (!more.length) more.push('이대로만 하면 돼요! 같은 하루를 한 번 더 만들어 봐요.');
+    if (!warn.length) warn.push('특별히 주의할 건 없었어요. 잘하고 있어요.');
+    return { good: good.slice(0, 4), more: more.slice(0, 3), warn: warn.slice(0, 3) };
+  }
+  function reviewCard(d) {
+    const v = dayReview(d);
+    const sec = (title, color, list) => `<div><b style="color:${color}">${title}</b><ul style="margin:4px 0 0;padding-left:20px">${list.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`;
+    return `<div class="card next stack" style="gap:10px">
+      <h3 style="margin:0">💬 코치 한마디</h3>
+      ${boneHtml(boneLine(d, mealDay || today()))}
+      ${sec('👍 잘한 것', 'var(--g)', v.good)}
+      ${sec('💪 더 노력할 것', 'var(--accent)', v.more)}
+      ${sec('⚠️ 주의할 것', 'var(--r)', v.warn)}
+    </div>`;
+  }
   function pastSummary(d) {
     const t = dayTotals(d), target = P().kcal, left = target - t.kcal;
     const ck = d.checks || {};
@@ -489,6 +561,7 @@
         </div>
         ${isToday ? '' : `<div class="banner info"><b>${md(mealDay)} 기록을 보고 있어요</b>깜빡한 음식은 여기서 추가하면 ${md(mealDay)}에 들어가요. <button class="linkbtn" id="dToday">오늘로 돌아가기 →</button></div>`}
         ${isToday ? '' : pastSummary(d)}
+        ${isToday ? '' : reviewCard(d)}
         <div class="card stack" style="gap:10px;order:${isToday ? 0 : 2}">
           ${isToday ? '' : `<h3 style="margin:0">➕ ${md(mealDay)}에 깜빡한 음식 추가</h3>`}
           <div class="slots">${SLOTS.map((s) => `<button data-slot="${s}" class="${s === mealSlot ? 'on' : ''}">${s}</button>`).join('')}</div>
@@ -622,6 +695,8 @@
         <div class="card">
           <h3>🧘 오늘의 아침 명상 (3분)</h3>
           <p>${esc(pick(COACH.meditations))}</p>
+          <p style="margin-top:10px"><b>🌱 오늘의 마음 한 줄</b><br><span style="color:var(--navy);font-weight:600">${esc(pick(COACH.mindset))}</span></p>
+          <p class="small muted" style="margin-top:6px">명상 끝에 1년 뒤 건강하고 가벼워진 나의 하루를 3가지만 떠올려 봐요. 무엇을 입고, 어디를 걷고, 누구와 웃고 있나요?</p>
         </div>
         ${COACH.guides.map((g, i) => `<details class="card tipcard"${i === 0 ? ' open' : ''}><summary>${esc(g.t)}</summary><ul>${g.b.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>`).join('')}
         <p class="muted small">이 안내는 당뇨 전 단계·콜레스테롤 관리의 일반 원칙이에요. 약을 먹게 되거나 몸에 이상이 있으면 꼭 의사와 상의하세요.</p>
